@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-title" content="구간반복">
+<title>영어 구간반복</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14171a);--ink:light-dark(#15191d,#f0f2f4);--sub:light-dark(#59636d,#a3adb7);--line:light-dark(#cfd6dc,#3a434b);--soft:light-dark(#eef2f5,#222930);--key:light-dark(#0b5cad,#7cb8f5);--onkey:light-dark(#fff,#0d1a26)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+main{max-width:680px;margin:auto;padding:12px 16px 40px}
+h1{font-size:20px;margin:0 0 10px}h2{font-size:17px;margin:24px 0 8px}
+.row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
+button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;width:100%}
+button{background:var(--soft);font-weight:600;cursor:pointer;touch-action:manipulation}
+button.on,button.main{background:var(--key);color:var(--onkey);border-color:var(--key)}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+#top{position:sticky;top:0;background:var(--bg);z-index:1;padding-bottom:6px}
+#box{aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
+#box iframe{width:100%;height:100%;border:0;display:block}
+#msg{min-height:24px;margin:6px 0 0;color:var(--sub);font-size:15px}
+label{font-size:14px;color:var(--sub);display:block}
+.t{display:grid;grid-template-columns:44px 1fr 44px;gap:4px}.t input{text-align:center;padding:0}.t button{padding:0}
+ul{list-style:none;padding:0;margin:0}
+li{display:grid;grid-template-columns:1fr 60px;gap:8px;margin-bottom:8px}
+li button:first-child{text-align:left;font-weight:400;padding:8px 12px;overflow-wrap:anywhere}
+li b{font-variant-numeric:tabular-nums;margin-right:8px}
+.go{flex:0 0 90px}
+</style>
+</head>
+<body>
+<main>
+<h1>영어 구간반복</h1>
+<form class="row" id="open" style="margin:0 0 10px"><input id="url" aria-label="유튜브 링크" placeholder="유튜브 링크 붙여넣기" autocomplete="off"><button class="go">열기</button></form>
+<div id="top"><div id="box"><div id="player"></div></div><p id="msg" role="status">영상을 불러오는 중입니다.</p></div>
+<div class="row"><button id="setA">지금을 시작으로</button><button id="setB">지금을 끝으로</button></div>
+<div class="row">
+<div><label for="a">시작</label><div class="t"><button data-f="a" data-d="-0.5" aria-label="시작 0.5초 앞으로">−</button><input id="a" value="1:14"><button data-f="a" data-d="0.5" aria-label="시작 0.5초 뒤로">+</button></div></div>
+<div><label for="b">끝</label><div class="t"><button data-f="b" data-d="-0.5" aria-label="끝 0.5초 앞으로">−</button><input id="b" value="1:19"><button data-f="b" data-d="0.5" aria-label="끝 0.5초 뒤로">+</button></div></div>
+</div>
+<div class="row"><button id="loop" class="main">반복 시작</button></div>
+<div class="row">
+<div><label for="rate">속도</label><select id="rate"><option value="0.5">0.5배<option value="0.75">0.75배<option value="1" selected>1배<option value="1.25">1.25배</select></div>
+<div><label for="gap">따라 말할 틈</label><select id="gap"><option value="0">없음<option value="2">2초<option value="len">구간 길이만큼</select></div>
+</div>
+<h2>저장한 구간</h2>
+<form class="row" id="save" style="margin:0 0 12px"><input id="memo" aria-label="메모" placeholder="메모 (예: one of those 안 들림)" autocomplete="off"><button class="go">저장</button></form>
+<ul id="list"></ul>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='loop-v1';
+const sample={vid:'ocGJWc2F1Yk',segs:[[74,79,'1번'],[79,83,'2번'],[83,86,'3번'],[86,94,'4번'],[94,96,'5번'],[96,100,'6번']].map(([a,b,m])=>({vid:'ocGJWc2F1Yk',a,b,m:'학습지 '+m}))};
+let db=sample;try{db=JSON.parse(localStorage.getItem(KEY))||sample}catch(e){}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){say('이 브라우저에는 저장할 수 없습니다.')}};
+const say=t=>{$('msg').textContent=t};
+const parse=t=>{t=t.trim();return /^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(t)?t.split(':').reduce((x,y)=>x*60+Number(y),0):NaN};
+const fmt=t=>{t=Math.max(0,Math.round(t*10)/10);const h=Math.floor(t/3600),m=Math.floor(t/60)-h*60,s=Math.round((t-h*3600-m*60)*10)/10;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+(s<10?'0':'')+s};
+const vidOf=u=>{u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/);return m&&m[1]};
+let p,ready=false,on=false,A=0,B=0,n=0,hold=0,wait=0;
+const range=()=>{const a=parse($('a').value),b=parse($('b').value);if(!(b>a)){say('시간을 1:14 처럼 넣고, 끝을 시작보다 뒤로 해 주세요.');return null}return[a,b]};
+const stop=()=>{on=false;clearTimeout(wait);wait=0;$('loop').textContent='반복 시작';$('loop').className='main'};
+const jump=()=>{hold=Date.now()+700;p.seekTo(A,true);p.playVideo()};
+const start=()=>{if(!ready){say('영상이 아직 준비되지 않았습니다.');return}const r=range();if(!r)return;clearTimeout(wait);wait=0;[A,B]=r;n=1;on=true;$('loop').textContent='반복 멈춤';$('loop').className='on';p.setPlaybackRate(Number($('rate').value));jump();say(fmt(A)+'–'+fmt(B)+' · 1번째')};
+const draw=()=>{$('list').replaceChildren(...db.segs.map((s,i)=>({s,i})).filter(x=>x.s.vid===db.vid).sort((x,y)=>x.s.a-y.s.a).map(({s,i})=>{const li=document.createElement('li'),go=document.createElement('button'),del=document.createElement('button'),t=document.createElement('b');t.textContent=fmt(s.a)+'–'+fmt(s.b);go.append(t,s.m);go.onclick=()=>{$('a').value=fmt(s.a);$('b').value=fmt(s.b);start()};del.textContent='삭제';del.style.padding=0;del.onclick=()=>{db.segs.splice(i,1);keep();draw()};li.append(go,del);return li}));if(!$('list').children.length){const li=document.createElement('li');li.textContent='아직 없습니다.';$('list').append(li)}};
+setInterval(()=>{if(!on||wait||Date.now()<hold)return;const t=p.getCurrentTime();
+ if(t>=B){const g=$('gap').value,sec=g==='len'?(B-A)/Number($('rate').value):Number(g);const next=()=>{wait=0;n++;say(fmt(A)+'–'+fmt(B)+' · '+n+'번째');jump()};
+  if(sec){p.pauseVideo();say('따라 말해 보세요.');wait=setTimeout(next,sec*1000)}else next()}
+ else if(t<A-1.5)jump()},80);
+$('loop').onclick=()=>{if(on){stop();p.pauseVideo();say('멈췄습니다.')}else start()};
+$('setA').onclick=()=>{if(!ready)return;const on0=on;if(on0)stop();const t=p.getCurrentTime();$('a').value=fmt(t);if(!(parse($('b').value)>t))$('b').value=fmt(t+5);say('시작 '+fmt(t))};
+$('setB').onclick=()=>{if(!ready)return;const t=p.getCurrentTime();$('b').value=fmt(t);if(range())start()};
+document.querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{const f=$(x.dataset.f),v=parse(f.value);if(isNaN(v))return;f.value=fmt(v+Number(x.dataset.d));if(on)start()});
+for(const i of['a','b'])$(i).onchange=()=>{if(on)start()};
+$('rate').onchange=()=>{if(ready)p.setPlaybackRate(Number($('rate').value))};
+$('save').onsubmit=e=>{e.preventDefault();const r=range();if(!r)return;db.segs.push({vid:db.vid,a:r[0],b:r[1],m:$('memo').value.trim()});$('memo').value='';keep();draw();say('저장했습니다.')};
+$('open').onsubmit=e=>{e.preventDefault();const v=vidOf($('url').value);if(!v){say('유튜브 링크를 확인해 주세요.');return}if(!ready){say('영상이 아직 준비되지 않았습니다.');return}stop();db.vid=v;keep();draw();p.cueVideoById(v);$('url').value='';$('a').value='0:00';$('b').value='0:05';say('재생하다가 시작과 끝을 눌러 주세요.')};
+window.onYouTubeIframeAPIReady=()=>{p=new YT.Player('player',{videoId:db.vid,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{onReady:()=>{ready=true;say('준비됐습니다. 구간을 누르면 반복됩니다.')},onError:e=>{stop();say(e.data===101||e.data===150?'이 영상은 유튜브 밖 재생이 막혀 있습니다. 다른 영상을 써 주세요.':e.data===153?'웹 주소(https)에 올려야 재생됩니다. 파일로 직접 열면 안 됩니다.':'영상을 재생할 수 없습니다. (오류 '+e.data+')')}}})};
+draw();
+if(location.protocol==='file:')say('웹 주소(https)에 올려야 재생됩니다. 파일로 직접 열면 안 됩니다.');
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>say('유튜브에 연결할 수 없습니다.');document.head.append(s);
+}
+</script>
+</body>
+</html>
